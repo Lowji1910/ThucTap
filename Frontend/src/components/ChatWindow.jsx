@@ -270,7 +270,7 @@ export default function ChatWindow({
 
                                 <div className="flex items-center justify-end gap-1 mt-1 opacity-70">
                                     <span className="text-[10px]">
-                                        {msg.created_at ? format(new Date(msg.created_at), 'HH:mm', { locale: vi }) : '...'}
+                                        {msg.created_at ? format(new Date(msg.created_at), 'HH:mm', { locale: vi }) : format(new Date(), 'HH:mm', { locale: vi })}
                                     </span>
                                     {renderMessageStatus(msg)}
                                 </div>

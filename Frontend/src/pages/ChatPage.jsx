@@ -25,7 +25,10 @@ export default function ChatPage() {
 
         const handleNewMessage = (message) => {
             if (message.conversation_id === selectedConv?.id) {
-                setMessages(prev => [...prev, message])
+                setMessages(prev => {
+                    if (prev.some(m => m.id === message.id)) return prev
+                    return [...prev, message]
+                })
                 markSeen(message.conversation_id, [message.id])
             }
             loadConversations()

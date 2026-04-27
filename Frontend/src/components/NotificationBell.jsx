@@ -4,6 +4,8 @@ import { useNavigate } from 'react-router-dom'
 import { notificationAPI } from '../api'
 import { formatDistanceToNow } from 'date-fns'
 import { vi } from 'date-fns/locale'
+import { useSocket } from '../context/SocketContext'
+import { useAuth } from '../context/AuthContext'
 import {
     Bell,
     Palmtree,
@@ -15,7 +17,8 @@ import {
     Wallet,
     Clock,
     Info,
-    MailOpen
+    MailOpen,
+    MessageSquare
 } from 'lucide-react'
 
 const NOTIFICATION_ICONS = {
@@ -27,7 +30,8 @@ const NOTIFICATION_ICONS = {
     PROJECT_ADDED: FolderPlus,
     PAYROLL_READY: Wallet,
     ATTENDANCE_REMINDER: Clock,
-    SYSTEM: Info
+    SYSTEM: Info,
+    NEW_MESSAGE: MessageSquare
 }
 
 const NOTIFICATION_COLORS = {
@@ -39,18 +43,60 @@ const NOTIFICATION_COLORS = {
     PROJECT_ADDED: 'text-blue-500',
     PAYROLL_READY: 'text-orange-500',
     ATTENDANCE_REMINDER: 'text-yellow-500',
-    SYSTEM: 'text-slate-500'
+    SYSTEM: 'text-slate-500',
+    NEW_MESSAGE: 'text-indigo-500'
 }
 
 export default function NotificationBell() {
     const navigate = useNavigate()
     const bellRef = useRef(null)
     const [dropdownPos, setDropdownPos] = useState({ top: 0, right: 0 })
-    const [notifications, setNotifications] = useState([])
-    const [unreadCount, setUnreadCount] = useState(0)
+    
+    // Split state for API and Chat notifications
+    const [apiNotifications, setApiNotifications] = useState([])
+    const [chatNotifications, setChatNotifications] = useState([])
+    const [apiUnread, setApiUnread] = useState(0)
+    const [chatUnread, setChatUnread] = useState(0)
+    
     const [isOpen, setIsOpen] = useState(false)
     const [loading, setLoading] = useState(false)
     const dropdownRef = useRef(null)
+
+    const { socket } = useSocket()
+    const { user } = useAuth()
+
+    // Derived states
+    const unreadCount = apiUnread + chatUnread
+    const notifications = [...chatNotifications, ...apiNotifications]
+        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+        .slice(0, 15)
+
+    useEffect(() => {
+        if (!socket || !user) return
+
+        const handleNewMessage = (message) => {
+            if (message.sender_id !== user.id) {
+                const chatNotif = {
+                    id: `chat_${message.id}`,
+                    type: 'NEW_MESSAGE',
+                    title: `Tin nhắn mới từ ${message.sender_name || 'Nhân viên'}`,
+                    message: message.content || ((message.message_type === 'image' || message.message_type === 'file') ? 'Đã gửi một tệp đính kèm' : 'Gửi một tin nhắn'),
+                    read: false,
+                    created_at: new Date().toISOString(),
+                    link: `/chat`
+                }
+
+                setChatNotifications(prev => {
+                    if (prev.some(n => n.id === chatNotif.id)) return prev
+                    return [chatNotif, ...prev]
+                })
+                setChatUnread(prev => prev + 1)
+            }
+        }
+
+        socket.on('new_message', handleNewMessage)
+        return () => socket.off('new_message', handleNewMessage)
+    }, [socket, user])
 
     useEffect(() => {
         loadNotifications()
@@ -60,13 +106,9 @@ export default function NotificationBell() {
 
     useEffect(() => {
         const handleClickOutside = (event) => {
-            // Check if click is inside the bell button
             if (bellRef.current && bellRef.current.contains(event.target)) return
-            
-            // Check if click is inside the portal dropdown
             const dropdownEl = document.getElementById('notification-dropdown-portal')
             if (dropdownEl && dropdownEl.contains(event.target)) return
-
             setIsOpen(false)
         }
         document.addEventListener('mousedown', handleClickOutside)
@@ -76,20 +118,28 @@ export default function NotificationBell() {
     const loadNotifications = async () => {
         try {
             const res = await notificationAPI.getNotifications(false, 10)
-            setNotifications(res.data.notifications)
-            setUnreadCount(res.data.unread_count)
+            setApiNotifications(res.data.notifications)
+            setApiUnread(res.data.unread_count)
         } catch (error) {
             console.error('Failed to load notifications:', error)
         }
     }
 
     const handleMarkAsRead = async (notificationId) => {
-        try {
-            await notificationAPI.markAsRead(notificationId)
-            setNotifications(prev => prev.map(n =>
+        if (String(notificationId).startsWith('chat_')) {
+            setChatNotifications(prev => prev.map(n =>
                 n.id === notificationId ? { ...n, read: true } : n
             ))
-            setUnreadCount(prev => Math.max(0, prev - 1))
+            setChatUnread(prev => Math.max(0, prev - 1))
+            return
+        }
+
+        try {
+            await notificationAPI.markAsRead(notificationId)
+            setApiNotifications(prev => prev.map(n =>
+                n.id === notificationId ? { ...n, read: true } : n
+            ))
+            setApiUnread(prev => Math.max(0, prev - 1))
         } catch (error) {
             console.error('Failed to mark as read:', error)
         }
@@ -97,9 +147,15 @@ export default function NotificationBell() {
 
     const handleMarkAllAsRead = async () => {
         try {
-            await notificationAPI.markAllAsRead()
-            setNotifications(prev => prev.map(n => ({ ...n, read: true })))
-            setUnreadCount(0)
+            if (apiUnread > 0) {
+                await notificationAPI.markAllAsRead()
+                setApiNotifications(prev => prev.map(n => ({ ...n, read: true })))
+                setApiUnread(0)
+            }
+            if (chatUnread > 0) {
+                setChatNotifications(prev => prev.map(n => ({ ...n, read: true })))
+                setChatUnread(0)
+            }
         } catch (error) {
             console.error('Failed to mark all as read:', error)
         }

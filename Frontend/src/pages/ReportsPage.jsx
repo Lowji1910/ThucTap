@@ -17,6 +17,13 @@ export default function ReportsPage() {
 
     const isManager = hasRole(['SUPER_ADMIN', 'HR_MANAGER', 'LEADER'])
 
+    const [currentTime, setCurrentTime] = useState(new Date())
+
+    useEffect(() => {
+        const timer = setInterval(() => setCurrentTime(new Date()), 1000)
+        return () => clearInterval(timer)
+    }, [])
+
     useEffect(() => {
         loadData()
     }, [month, year])
@@ -70,7 +77,7 @@ export default function ReportsPage() {
                     <BarChart3 size={28} className="text-blue-500" />
                     <div>
                         <h1 className="text-2xl font-bold text-slate-800">Báo cáo & Thống kê</h1>
-                        <p className="text-slate-500">Xem báo cáo chấm công và nghỉ phép</p>
+                        <p className="text-slate-500">Xem báo cáo chấm công và nghỉ phép • <span className="font-medium text-blue-600 ml-1">{currentTime.toLocaleTimeString('vi-VN')} {currentTime.toLocaleDateString('vi-VN')}</span></p>
                     </div>
                 </div>
                 {/* Controls */}
@@ -82,7 +89,7 @@ export default function ReportsPage() {
                         ))}
                     </select>
                     <select value={year} onChange={(e) => setYear(parseInt(e.target.value))} className="bg-white border border-slate-300 rounded-lg px-3 py-2 text-slate-700">
-                        {[2023, 2024, 2025].map(y => (
+                        {Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - 2 + i).map(y => (
                             <option key={y} value={y}>{y}</option>
                         ))}
                     </select>

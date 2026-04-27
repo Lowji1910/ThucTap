@@ -146,7 +146,7 @@ class FaceRecognitionService:
         encodings = []
         face_image_ids = []
         saved_count = 0
-        MAX_ENROLLMENT_IMAGES = 3
+        MAX_ENROLLMENT_IMAGES = 5
         
         for idx, img_base64 in enumerate(face_images):
             if saved_count >= MAX_ENROLLMENT_IMAGES:
